@@ -170,7 +170,7 @@ export default function App() {
     };
   }, []);
 
-  const pushError = (e: any) => {
+  const pushError = (e: unknown) => {
     const message = e?.message || String(e);
     setError(message); addLog("Ошибка", message); setBusy(false);
   };
@@ -228,7 +228,7 @@ export default function App() {
   async function checkUpdates() {
     setUpdateBusy(true);
     try { setUpdateInfo(await window.launcher.checkForUpdates()); }
-    catch (e: any) { setUpdateInfo({ status: "error", message: errorMessage(e, "Ошибка проверки обновлений.") }); }
+    catch (e: unknown) { setUpdateInfo({ status: "error", message: errorMessage(e, "Ошибка проверки обновлений.") }); }
     finally { setUpdateBusy(false); }
   }
   async function retryUpdateDownload() {
@@ -239,7 +239,7 @@ export default function App() {
       if (checked?.status === "available") {
         await window.launcher.downloadUpdate();
       }
-    } catch (e: any) {
+    } catch (e: unknown) {
       setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось повторно загрузить обновление.") });
     } finally {
       setUpdateBusy(false);
@@ -249,7 +249,7 @@ export default function App() {
   async function stopUpdateDownload() {
     try {
       setUpdateInfo(await window.launcher.cancelUpdateDownload());
-    } catch (e: any) {
+    } catch (e: unknown) {
       setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось остановить загрузку.") });
     }
   }
@@ -258,14 +258,14 @@ export default function App() {
     try {
       const opened = await window.launcher.openDiscordLink(kind);
       if (!opened) setError(kind === "community" ? "Ссылка на Discord-сообщество ещё не настроена." : "Ссылка на Discord-поддержку ещё не настроена.");
-    } catch (e: any) {
+    } catch (e: unknown) {
       setError(errorMessage(e, "Не удалось открыть Discord."));
     }
   }
 
   async function openUpdateRelease() {
     try { await window.launcher.openUpdateRelease(updateInfo.releaseUrl); }
-    catch (e: any) { setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось открыть страницу релиза.") }); }
+    catch (e: unknown) { setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось открыть страницу релиза.") }); }
   }
 
   async function saveSettings() {
@@ -452,7 +452,7 @@ export default function App() {
           <div className="updater-download-meta"><span>{updateInfo.percent || 0}%</span><span>{formatBytes(updateInfo.transferred)} / {formatBytes(updateInfo.total)}</span><b>{formatSpeed(updateInfo.bytesPerSecond)}</b></div>
         </>}
         <div className="updater-actions">
-          {updateInfo.status === "available" ? <button className="primary-small" onClick={async () => { setUpdateBusy(true); try { await window.launcher.downloadUpdate(); } catch (e: any) { setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось загрузить обновление.") }); } finally { setUpdateBusy(false); } }} disabled={updateBusy}><Download size={13}/> Скачать {updateInfo.version}</button> : null}
+          {updateInfo.status === "available" ? <button className="primary-small" onClick={async () => { setUpdateBusy(true); try { await window.launcher.downloadUpdate(); } catch (e: unknown) { setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось загрузить обновление.") }); } finally { setUpdateBusy(false); } }} disabled={updateBusy}><Download size={13}/> Скачать {updateInfo.version}</button> : null}
           {updateInfo.status === "downloading" ? <button className="secondary-small" onClick={stopUpdateDownload}><X size={13}/> Остановить загрузку</button> : null}
           {(updateInfo.status === "cancelled" || updateInfo.status === "error") ? <button className="primary-small" onClick={retryUpdateDownload} disabled={updateBusy}><RefreshCw size={13}/> Повторить загрузку</button> : null}
           {updateInfo.status === "downloaded" ? <button className="primary-small" onClick={() => window.launcher.installUpdate()}><CheckCircle2 size={13}/> Перезапустить и установить</button> : null}
