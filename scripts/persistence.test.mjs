@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import ts from "typescript";
@@ -16,7 +16,7 @@ test("SettingsManager merges defaults and normalizes persisted settings", async 
   const root = await mkdtemp(join(tmpdir(), "remember-settings-test-"));
   try {
     const file = join(root, "nested", "settings.json");
-    await writeFile(file, JSON.stringify({ playerName: "  Colins  ", unexpected: true }));
+    await mkdir(join(root, "nested"), { recursive: true });\n    await writeFile(file, JSON.stringify({ playerName: "  Colins  ", unexpected: true }));
     const manager = new SettingsManager(file, { playerName: "Player", gameDirectory: "" }, value => ({
       playerName: String(value.playerName || "Player").trim(),
       gameDirectory: String(value.gameDirectory || "")
