@@ -5,15 +5,7 @@ import {
   Settings, X, Zap, Minus, MessageCircle, BookOpen, Wrench, ShieldCheck, LifeBuoy, Download, RefreshCw, CheckCircle2, Lightbulb
 } from "lucide-react";
 
-type LogItem = { title: string; detail: string; time: string };
-const formatBytes = (n?: number) => n == null ? "" : `${(n / 1024 / 1024).toFixed(1)} MB`;
-const timeNow = () => new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-const formatSpeed = (n?: number) => {
-  if (n == null || !Number.isFinite(n) || n <= 0) return "—";
-  if (n < 1024) return `${Math.round(n)} Б/с`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ/с`;
-  return `${(n / 1024 / 1024).toFixed(2)} МБ/с`;
-};
+import { formatBytes, formatSpeed, timeNow, type LogItem } from "./renderer/utils/format";
 
 export default function App() {
   const [settings, setSettings] = useState<any>({ mintPath: "D:\\MiNT\\Launcher.exe", gameDirectory: "", serverAddress: "127.0.0.1:22005", playerName: "Player" });
