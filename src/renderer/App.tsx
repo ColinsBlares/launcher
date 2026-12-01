@@ -143,7 +143,8 @@ export default function App() {
         const pct = data.totalBytes > 0 ? Math.round(data.completedBytes / data.totalBytes * 100) : null;
         setProgress(pct);
         const labels: any = { update: "Обновление клиента", prepare: "Подготовка ресурсов", launch: "Запуск игры" };
-        setStage(`${labels[data.stage] || data.stage}: ${data.phase || data.message || "выполняется"}`);
+        const stage = data.stage || "operation";
+        setStage(`${labels[stage] || stage}: ${data.phase || data.message || "выполняется"}`);
       }
       if (data.event === "trust.required") setTrust(data);
     });
