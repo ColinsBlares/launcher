@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 
 const runtimeRoot = resolve(process.argv[2] || "mint-runtime");
 const outputPath = resolve(process.argv[3] || "runtime-manifest.json");
