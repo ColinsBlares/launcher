@@ -67,7 +67,7 @@ export class MintBridge {
       this.notify("mint:state", { state: "stopped", code, signal });
     });
 
-    this.startPromise = ready.then(() => {
+    const startPromise = ready.then(() => {
       this.ready = true;
       this.notify("mint:state", { state: "ready", commands: [...this.commandSet] });
       return { running: true, commands: [...this.commandSet] };
@@ -78,7 +78,8 @@ export class MintBridge {
       this.readyReject = null;
       this.startPromise = null;
     });
-    return this.startPromise;
+    this.startPromise = startPromise;
+    return startPromise;
   }
 
   private handleLine(line: string) {
