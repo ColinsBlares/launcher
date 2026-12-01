@@ -6,6 +6,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { LogManager } from "./managers/LogManager";
 import { SettingsManager } from "./managers/SettingsManager";
 import { MintOperationQueue } from "./managers/MintOperationQueue";
+import { RuntimeIntegrityManager } from "./managers/RuntimeIntegrityManager";
 import { execFile, execFileSync } from "node:child_process";
 import { MintBridge } from "./mint-bridge";
 import { autoUpdater } from "electron-updater";
@@ -695,6 +696,24 @@ app.whenReady().then(() => {
     if (mintRuntimeError) throw new Error(mintRuntimeError);
     if (!settings.mintPath || !existsSync(settings.mintPath)) {
       throw new Error("Встроенный MiNT Launcher.exe не найден в resources\\mint-runtime\\client.");
+    }
+    const runtimeRoot = join(mintWorkingDirectory, "..");
+    const manifestPath = app.isPackaged
+      ? join(process.resourcesPath, "runtime-manifest.json")
+      : join(app.getAppPath(), "runtime-manifest.json");
+    const integrity = await RuntimeIntegrityManager.verify(runtimeRoot, manifestPath);
+    if (integrity.status === "invalid") {
+      const message = `Проверка целостности MiNT не пройдена: ${integrity.errors.slice(0, 3).join("; ")}`;
+      console.error(message);
+      emit("mint:log", message);
+      throw new Error(message);
+    }
+    if (integrity.status === "unavailable") {
+      console.warn("MiNT runtime manifest is unavailable; integrity verification was skipped.");
+    } else {
+      const message = `MiNT runtime integrity verified: ${integrity.checkedFiles} files`;
+      console.info(message);
+      emit("mint:log", message);
     }
     const workingDirectory = mintWorkingDirectory;
     const diagnostic = `[MiNT launch] source=bundled; executable=${settings.mintPath}; cwd=${workingDirectory}; packaged=${app.isPackaged}; appPath=${app.getAppPath()}; resourcesPath=${process.resourcesPath}`;
