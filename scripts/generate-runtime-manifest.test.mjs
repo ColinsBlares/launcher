@@ -38,8 +38,8 @@ test("generates sorted SHA-256 entries for runtime files", async () => {
     assert.equal(manifest.schemaVersion, 1);
     assert.equal(manifest.launcherVersion, "1.2.3");
     assert.deepEqual(manifest.files.map(file => file.path), [
-      "client/Launcher.exe",
-      "client/assets/client.toml"
+      "client/assets/client.toml",
+      "client/Launcher.exe"
     ]);
     assert.equal(manifest.files[0].sha256, createHash("sha256").update(first).digest("hex"));
     assert.equal(manifest.files[1].sha256, createHash("sha256").update(second).digest("hex"));
