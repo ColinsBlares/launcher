@@ -12,7 +12,8 @@
     "release": "npm run build && electron-builder --win nsis --publish always",
     "typecheck": "tsc --noEmit",
     "prepackage": "node scripts/generate-runtime-manifest.mjs mint-runtime runtime-manifest.json",
-    "prerelease": "node scripts/generate-runtime-manifest.mjs mint-runtime runtime-manifest.json"
+    "prerelease": "node scripts/generate-runtime-manifest.mjs mint-runtime runtime-manifest.json",
+    "test": "node --test scripts/*.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
