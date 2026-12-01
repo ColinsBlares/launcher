@@ -59,6 +59,10 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "runtime-manifest.json",
+        "to": "runtime-manifest.json"
       }
     ],
     "publish": [
