@@ -158,7 +158,7 @@ export default function App() {
         const stage = data.stage || "operation";
         setStage(`${labels[stage] || stage}: ${data.phase || data.message || "выполняется"}`);
       }
-      if (data.event === "trust.required") setTrust(data);
+      if (data.event === "trust.required" && isMintTrustEvent(data)) setTrust(data);
     });
     const offTrust = window.launcher.on("mint:trust-required", setTrust);
     const offLog = window.launcher.on("mint:log", (line) => addLog("Журнал клиента", String(line)));
@@ -171,7 +171,7 @@ export default function App() {
   }, []);
 
   const pushError = (e: unknown) => {
-    const message = e?.message || String(e);
+    const message = errorMessage(e, "Неизвестная ошибка.");
     setError(message); addLog("Ошибка", message); setBusy(false);
   };
 
@@ -228,7 +228,7 @@ export default function App() {
   async function checkUpdates() {
     setUpdateBusy(true);
     try { setUpdateInfo(await window.launcher.checkForUpdates()); }
-    catch (e: unknown) { setUpdateInfo({ status: "error", message: errorMessage(e, "Ошибка проверки обновлений.") }); }
+    catch (e: unknown) { setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Ошибка проверки обновлений.") })); }
     finally { setUpdateBusy(false); }
   }
   async function retryUpdateDownload() {
@@ -240,7 +240,7 @@ export default function App() {
         await window.launcher.downloadUpdate();
       }
     } catch (e: unknown) {
-      setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось повторно загрузить обновление.") });
+      setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось повторно загрузить обновление.") }));
     } finally {
       setUpdateBusy(false);
     }
@@ -250,7 +250,7 @@ export default function App() {
     try {
       setUpdateInfo(await window.launcher.cancelUpdateDownload());
     } catch (e: unknown) {
-      setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось остановить загрузку.") });
+      setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось остановить загрузку.") }));
     }
   }
 
@@ -265,7 +265,7 @@ export default function App() {
 
   async function openUpdateRelease() {
     try { await window.launcher.openUpdateRelease(updateInfo.releaseUrl); }
-    catch (e: unknown) { setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось открыть страницу релиза.") }); }
+    catch (e: unknown) { setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось открыть страницу релиза.") })); }
   }
 
   async function saveSettings() {
@@ -452,7 +452,7 @@ export default function App() {
           <div className="updater-download-meta"><span>{updateInfo.percent || 0}%</span><span>{formatBytes(updateInfo.transferred)} / {formatBytes(updateInfo.total)}</span><b>{formatSpeed(updateInfo.bytesPerSecond)}</b></div>
         </>}
         <div className="updater-actions">
-          {updateInfo.status === "available" ? <button className="primary-small" onClick={async () => { setUpdateBusy(true); try { await window.launcher.downloadUpdate(); } catch (e: unknown) { setUpdateInfo({ status: "error", message: errorMessage(e, "Не удалось загрузить обновление.") }); } finally { setUpdateBusy(false); } }} disabled={updateBusy}><Download size={13}/> Скачать {updateInfo.version}</button> : null}
+          {updateInfo.status === "available" ? <button className="primary-small" onClick={async () => { setUpdateBusy(true); try { await window.launcher.downloadUpdate(); } catch (e: unknown) { setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось загрузить обновление.") })); } finally { setUpdateBusy(false); } }} disabled={updateBusy}><Download size={13}/> Скачать {updateInfo.version}</button> : null}
           {updateInfo.status === "downloading" ? <button className="secondary-small" onClick={stopUpdateDownload}><X size={13}/> Остановить загрузку</button> : null}
           {(updateInfo.status === "cancelled" || updateInfo.status === "error") ? <button className="primary-small" onClick={retryUpdateDownload} disabled={updateBusy}><RefreshCw size={13}/> Повторить загрузку</button> : null}
           {updateInfo.status === "downloaded" ? <button className="primary-small" onClick={() => window.launcher.installUpdate()}><CheckCircle2 size={13}/> Перезапустить и установить</button> : null}
