@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export class SettingsManager<T extends Record<string, unknown>> {
+export class SettingsManager<T extends object> {
   constructor(
     private readonly filePath: string,
     private readonly defaults: T,
@@ -33,7 +33,6 @@ export class SettingsManager<T extends Record<string, unknown>> {
     } catch (error) {
       try {
         if (existsSync(temporaryPath)) {
-          const { unlinkSync } = require("node:fs") as typeof import("node:fs");
           unlinkSync(temporaryPath);
         }
       } catch {
