@@ -16,7 +16,8 @@ test("SettingsManager merges defaults and normalizes persisted settings", async 
   const root = await mkdtemp(join(tmpdir(), "remember-settings-test-"));
   try {
     const file = join(root, "nested", "settings.json");
-    await mkdir(join(root, "nested"), { recursive: true });\n    await writeFile(file, JSON.stringify({ playerName: "  Colins  ", unexpected: true }));
+    await mkdir(join(root, "nested"), { recursive: true });
+    await writeFile(file, JSON.stringify({ playerName: "  Colins  ", unexpected: true }));
     const manager = new SettingsManager(file, { playerName: "Player", gameDirectory: "" }, value => ({
       playerName: String(value.playerName || "Player").trim(),
       gameDirectory: String(value.gameDirectory || "")
