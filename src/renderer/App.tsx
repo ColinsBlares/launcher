@@ -5,7 +5,7 @@ import {
   Settings, X, Zap, Minus, MessageCircle, BookOpen, Wrench, ShieldCheck, LifeBuoy, Download, RefreshCw, CheckCircle2, Lightbulb
 } from "lucide-react";
 
-import { formatBytes, formatSpeed, timeNow, type LogItem } from "./renderer/utils/format";
+import { formatBytes, formatSpeed, timeNow, type LogItem } from "./utils/format";
 
 export default function App() {
   const [settings, setSettings] = useState<any>({ mintPath: "D:\\MiNT\\Launcher.exe", gameDirectory: "", serverAddress: "127.0.0.1:22005", playerName: "Player" });
