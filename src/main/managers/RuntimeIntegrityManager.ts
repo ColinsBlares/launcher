@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
 import { lstat, readFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 type RuntimeManifest = {
   schemaVersion: number;
@@ -12,6 +13,16 @@ export type RuntimeIntegrityResult = {
   checkedFiles: number;
   errors: string[];
 };
+
+async function hashFile(filePath: string): Promise<string> {
+  return new Promise((resolveHash, reject) => {
+    const hash = createHash("sha256");
+    const stream = createReadStream(filePath);
+    stream.on("data", chunk => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", () => resolveHash(hash.digest("hex")));
+  });
+}
 
 export class RuntimeIntegrityManager {
   static async verify(runtimeRoot: string, manifestPath: string): Promise<RuntimeIntegrityResult> {
@@ -55,23 +66,33 @@ export class RuntimeIntegrityManager {
       seen.add(normalized);
 
       try {
-        const stat = await lstat(target);
-        if (!stat.isFile() || stat.isSymbolicLink()) {
-          errors.push(`Runtime entry is not a regular file: ${normalized}`);
-          continue;
+        const segments = normalized.split("/");
+        let current = root;
+        for (let index = 0; index < segments.length; index += 1) {
+          current = resolve(current, segments[index]);
+          const stat = await lstat(current);
+          if (stat.isSymbolicLink()) throw new Error("Symbolic links are not allowed");
+          if (index < segments.length - 1 && !stat.isDirectory()) {
+            throw new Error("Parent path is not a directory");
+          }
+          if (index === segments.length - 1 && !stat.isFile()) {
+            throw new Error("Entry is not a regular file");
+          }
         }
+
+        const stat = await lstat(target);
         if (stat.size !== entry.size) {
           errors.push(`Runtime file size mismatch: ${normalized}`);
           continue;
         }
-        const digest = createHash("sha256").update(await readFile(target)).digest("hex");
+        const digest = await hashFile(target);
         if (digest !== entry.sha256.toLowerCase()) {
           errors.push(`Runtime SHA-256 mismatch: ${normalized}`);
           continue;
         }
         checkedFiles += 1;
       } catch {
-        errors.push(`Runtime file is missing or unreadable: ${normalized}`);
+        errors.push(`Runtime file is missing, unsafe, or unreadable: ${normalized}`);
       }
     }
 
