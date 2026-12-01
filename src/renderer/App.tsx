@@ -28,7 +28,7 @@ const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : typeof error === "string" ? error : fallback;
 
 export default function App() {
-  const [settings, setSettings] = useState<any>({ mintPath: "D:\\MiNT\\Launcher.exe", gameDirectory: "", serverAddress: "127.0.0.1:22005", playerName: "Player" });
+  const [settings, setSettings] = useState<LauncherSettings>(DEFAULT_SETTINGS);
   const [mintStatus, setMintStatus] = useState<MintStatus>({ installed: false, mintPath: "", running: false });
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
