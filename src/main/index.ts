@@ -5,6 +5,7 @@ import { join, dirname } from "node:path";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { LogManager } from "./managers/LogManager";
 import { SettingsManager } from "./managers/SettingsManager";
+import { MintOperationQueue } from "./managers/MintOperationQueue";
 import { execFile, execFileSync } from "node:child_process";
 import { MintBridge } from "./mint-bridge";
 import { autoUpdater } from "electron-updater";
@@ -34,6 +35,7 @@ const defaults: Settings = {
 
 let mainWindow: BrowserWindow | null = null;
 let bridge: MintBridge | null = null;
+const mintOperationQueue = new MintOperationQueue((state) => emit("mint:operation-state", state));
 let allowWindowClose = false;
 let launchInProgress = false;
 let launchPendingUntil = 0;
@@ -700,8 +702,8 @@ app.whenReady().then(() => {
     emit("mint:log", diagnostic);
     return getBridge().start(settings.mintPath, workingDirectory);
   });
-  ipcMain.handle("mint:servers", async () => getBridge().request("servers.list"));
-  ipcMain.handle("mint:prepare", async (_e, server: string) => getBridge().request("prepare", { server }));
+  ipcMain.handle("mint:servers", async () => mintOperationQueue.run("servers.list", () => getBridge().request("servers.list")));
+  ipcMain.handle("mint:prepare", async (_e, server: string) => mintOperationQueue.run("prepare", () => getBridge().request("prepare", { server })));
   ipcMain.handle("mint:launch", async (_e, server: string) => {
     // Main-process mutex prevents rapid repeated clicks or forged IPC calls.
     if (launchInProgress) throw new Error("Запуск уже выполняется. Дождись завершения текущей операции.");
@@ -709,15 +711,17 @@ app.whenReady().then(() => {
     if (Date.now() < launchPendingUntil) throw new Error("Команда запуска уже отправлена. Подожди, пока GTA V откроется.");
     launchInProgress = true;
     try {
-      const args: Record<string, unknown> = { server };
-      if (settings.gameDirectory) args.gameDirectory = settings.gameDirectory;
-      const result = await getBridge().request("launch", args);
-      // Rich Presence is shown only for a game launch initiated from this launcher.
-      rememberRpLaunchActive = true;
-      rememberRpLaunchRequestedAt = Date.now();
-      // Keep a short guard after MiNT accepts the command while GTA is starting up.
-      launchPendingUntil = Date.now() + 45_000;
-      return result;
+      return await mintOperationQueue.run("launch", async () => {
+        const args: Record<string, unknown> = { server };
+        if (settings.gameDirectory) args.gameDirectory = settings.gameDirectory;
+        const result = await getBridge().request("launch", args);
+        // Rich Presence is shown only for a game launch initiated from this launcher.
+        rememberRpLaunchActive = true;
+        rememberRpLaunchRequestedAt = Date.now();
+        // Keep a short guard after MiNT accepts the command while GTA is starting up.
+        launchPendingUntil = Date.now() + 45_000;
+        return result;
+      });
     } catch (error) {
       launchPendingUntil = 0;
       throw error;
