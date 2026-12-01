@@ -27,6 +27,16 @@ const DEFAULT_UPDATE: UpdateState = {
 const errorMessage = (error: unknown, fallback: string): string =>
   error instanceof Error ? error.message : typeof error === "string" ? error : fallback;
 
+function isMintTrustEvent(value: unknown): value is MintTrustEvent {
+  if (!value || typeof value !== "object") return false;
+  const event = value as Record<string, unknown>;
+  return (typeof event.id === "string" || typeof event.id === "number")
+    && (typeof event.requestId === "string" || typeof event.requestId === "number")
+    && typeof event.server === "string"
+    && typeof event.previousKey === "string"
+    && typeof event.candidateKey === "string";
+}
+
 export default function App() {
   const [settings, setSettings] = useState<LauncherSettings>(DEFAULT_SETTINGS);
   const [mintStatus, setMintStatus] = useState<MintStatus>({ installed: false, mintPath: "", running: false });
