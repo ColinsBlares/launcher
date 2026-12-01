@@ -6,6 +6,7 @@ const allowedEvents: Array<keyof LauncherEventMap> = [
   "mint:event",
   "mint:trust-required",
   "mint:log",
+  "mint:operation-state",
   "app:close-requested",
   "updater:status",
   "discord:status"
