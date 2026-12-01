@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 
 import { formatBytes, formatSpeed, timeNow, type LogItem } from "./utils/format";
+import { navigationItems } from "./data/navigation";
 import type { LauncherSettings, MintStatus, MintTrustEvent, UpdateState } from "../shared/ipc";
 
 type DiscordStatus = { connected: boolean; message: string };
@@ -284,19 +285,11 @@ export default function App() {
     const status = await window.launcher.getMintStatus(); setMintStatus(status);
   }
 
-  const nav = [
-    { label: "Главная", title: "Играть", icon: Play },
-    { label: "Магазин", title: "Магазин", icon: Store },
-    { label: "Новости", title: "Новости", icon: Newspaper },
-    { label: "Форум", title: "Форум", icon: MessageSquare },
-    { label: "Wiki", title: "Wiki", icon: BookOpen },
-    { label: "Поддержка", title: "Поддержка", icon: LifeBuoy }
-  ];
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">R</div><div><b>REMEMBER<span> RP</span></b></div></div>
       <div className="nav-caption">НАВИГАЦИЯ</div>
-      {nav.map(({ label, title, icon: Icon }) => <button key={label} className={`nav-item ${activeTab === label ? "active" : ""}`} onClick={() => setActiveTab(label)}><Icon size={19}/>{title}{label === "Главная" && <i/>}</button>)}
+      {navigationItems.map(({ label, title, icon: Icon }) => <button key={label} className={`nav-item ${activeTab === label ? "active" : ""}`} onClick={() => setActiveTab(label)}><Icon size={19}/>{title}{label === "Главная" && <i/>}</button>)}
       <button className="nav-item" onClick={() => openDiscordLink("community")}><MessageCircle size={19}/>Дискорд</button>
       <div className="sidebar-bottom">
         <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={19}/>Настройки</button>
