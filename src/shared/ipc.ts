@@ -27,6 +27,8 @@ export type UpdateState = {
   bytesPerSecond?: number;
 };
 
+export type MintOperationSnapshot = { active: string | null; queued: number };
+
 export type MintStatus = {
   installed: boolean;
   mintPath: string;
@@ -66,6 +68,7 @@ export interface LauncherEventMap {
   "mint:event": MintProgressEvent;
   "mint:trust-required": MintTrustEvent;
   "mint:log": string;
+  "mint:operation-state": MintOperationSnapshot;
   "app:close-requested": Record<string, never>;
   "updater:status": UpdateState;
   "discord:status": { connected: boolean; message: string };
