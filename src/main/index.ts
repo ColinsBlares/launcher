@@ -2,7 +2,9 @@ import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { createConnection, type Socket } from "node:net";
 import { randomUUID } from "node:crypto";
 import { join, dirname } from "node:path";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { LogManager } from "./managers/LogManager";
+import { SettingsManager } from "./managers/SettingsManager";
 import { execFile, execFileSync } from "node:child_process";
 import { MintBridge } from "./mint-bridge";
 import { autoUpdater } from "electron-updater";
@@ -39,6 +41,8 @@ let mintRuntimeError: string | null = null;
 let mintWorkingDirectory = "";
 let mintRuntimeSource = "unknown";
 let settings: Settings = { ...defaults };
+let settingsManager: SettingsManager<Settings> | null = null;
+let logManager: LogManager | null = null;
 
 // GitHub Releases used by electron-updater. The repository must publish installer assets and latest.yml.
 const UPDATE_SOURCE = {
@@ -111,28 +115,47 @@ function findBundledMintRuntime(): { executablePath: string; workingDirectory: s
   return null;
 }
 
-function settingsFile() {
-  return join(app.getPath("userData"), "settings.json");
+function getSettingsManager() {
+  if (!settingsManager) {
+    settingsManager = new SettingsManager<Settings>(
+      join(app.getPath("userData"), "settings.json"),
+      defaults,
+      (value) => {
+        const normalized = { ...defaults, ...value } as Settings;
+        // Migrate installations created before Discord was configured.
+        if (!String(normalized.discordClientId || "").trim()) {
+          normalized.discordClientId = defaults.discordClientId;
+          normalized.discordPresenceEnabled = defaults.discordPresenceEnabled;
+        }
+        if (!normalizeDiscordUrl(normalized.discordInviteUrl)) normalized.discordInviteUrl = defaults.discordInviteUrl;
+        if (!normalizeDiscordUrl(normalized.discordSupportUrl)) normalized.discordSupportUrl = defaults.discordSupportUrl;
+        normalized.mintPath = typeof normalized.mintPath === "string" ? normalized.mintPath : "";
+        normalized.gameDirectory = typeof normalized.gameDirectory === "string" ? normalized.gameDirectory : "";
+        normalized.serverAddress = typeof normalized.serverAddress === "string" ? normalized.serverAddress : defaults.serverAddress;
+        normalized.playerName = typeof normalized.playerName === "string" ? normalized.playerName : defaults.playerName;
+        normalized.discordClientId = String(normalized.discordClientId || "").trim();
+        normalized.discordPresenceEnabled = Boolean(normalized.discordPresenceEnabled);
+        return normalized;
+      }
+    );
+  }
+  return settingsManager;
 }
+
 function persistSettingsFile() {
-  mkdirSync(app.getPath("userData"), { recursive: true });
-  writeFileSync(settingsFile(), JSON.stringify(settings, null, 2), "utf8");
+  settings = getSettingsManager().save(settings);
 }
 
 function loadSettings() {
   try {
-    const p = settingsFile();
-    if (existsSync(p)) settings = { ...defaults, ...JSON.parse(readFileSync(p, "utf8")) };
-  } catch (e) { console.error("Cannot read settings:", e); }
-
-  // Migrate installations created before Discord was configured. Once an
-  // Application ID is saved, keep the user's explicit Rich Presence toggle.
-  if (!String(settings.discordClientId || "").trim()) {
-    settings.discordClientId = defaults.discordClientId;
-    settings.discordPresenceEnabled = defaults.discordPresenceEnabled;
+    settings = getSettingsManager().load();
+  } catch (error) {
+    logManager?.error("settings", "Не удалось прочитать settings.json; используются значения по умолчанию", {
+      error: error instanceof Error ? error.message : String(error)
+    });
+    console.error("Cannot read settings:", error);
+    settings = { ...defaults };
   }
-  if (!normalizeDiscordUrl(settings.discordInviteUrl)) settings.discordInviteUrl = defaults.discordInviteUrl;
-  if (!normalizeDiscordUrl(settings.discordSupportUrl)) settings.discordSupportUrl = defaults.discordSupportUrl;
 }
 
 // Run this from the mint:status IPC request, after the splash screen is visible.
@@ -158,7 +181,7 @@ function ensureWritableMintRuntime() {
   if (settings.mintPath !== previousMintPath ||
       mintWorkingDirectory !== previousWorkingDirectory ||
       mintRuntimeSource !== previousRuntimeSource ||
-      !existsSync(settingsFile())) {
+      !getSettingsManager().exists()) {
     try { persistSettingsFile(); }
     catch (error) { console.error("Cannot save bundled MiNT path:", error); }
   }
@@ -185,8 +208,8 @@ function saveSettings(next: Partial<Settings>) {
     discordClientId: String(next.discordClientId ?? settings.discordClientId ?? "").trim(),
     discordPresenceEnabled: Boolean(next.discordPresenceEnabled ?? settings.discordPresenceEnabled)
   };
-  mkdirSync(app.getPath("userData"), { recursive: true });
-  writeFileSync(settingsFile(), JSON.stringify(settings, null, 2), "utf8");
+  persistSettingsFile();
+  logManager?.info("settings", "Настройки сохранены");
   configureDiscordPresence();
   return settings;
 }
@@ -528,7 +551,11 @@ function createWindow() {
 
 function getBridge() {
   if (!bridge) {
-    bridge = new MintBridge((channel, data) => emit(channel, data));
+    bridge = new MintBridge((channel, data) => {
+      if (channel === "mint:log") logManager?.debug("mint", String(data));
+      else logManager?.info("mint", channel, data);
+      emit(channel, data);
+    });
   }
   return bridge;
 }
@@ -548,6 +575,8 @@ if (!hasSingleInstanceLock) {
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
+  logManager = new LogManager(app.getPath("userData"));
+  logManager.info("app", "Remember RP Launcher запущен", { version: app.getVersion(), packaged: app.isPackaged });
   loadSettings();
   createWindow();
   configureAutoUpdater();
