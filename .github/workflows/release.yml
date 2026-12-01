@@ -51,7 +51,7 @@ jobs:
         run: node scripts/generate-runtime-manifest.mjs mint-runtime runtime-manifest.json
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Build and publish GitHub Release
         env:
