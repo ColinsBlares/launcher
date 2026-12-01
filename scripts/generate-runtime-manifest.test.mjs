@@ -41,9 +41,11 @@ test("generates sorted SHA-256 entries for runtime files", async () => {
       "client/assets/client.toml",
       "client/Launcher.exe"
     ]);
-    assert.equal(manifest.files[0].sha256, createHash("sha256").update(first).digest("hex"));
-    assert.equal(manifest.files[1].sha256, createHash("sha256").update(second).digest("hex"));
-    assert.equal(manifest.files[0].size, first.length);
+    const launcherEntry = manifest.files.find(file => file.path === "client/Launcher.exe");
+    const configEntry = manifest.files.find(file => file.path === "client/assets/client.toml");
+    assert.equal(launcherEntry.sha256, createHash("sha256").update(first).digest("hex"));
+    assert.equal(configEntry.sha256, createHash("sha256").update(second).digest("hex"));
+    assert.equal(launcherEntry.size, first.length);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
