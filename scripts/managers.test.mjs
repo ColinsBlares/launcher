@@ -144,3 +144,20 @@ test("runtime integrity rejects files not declared in the manifest", async () =>
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("runtime integrity rejects manifests with excessive file entries", async () => {
+  const { RuntimeIntegrityManager } = await importTypeScript("src/main/managers/RuntimeIntegrityManager.ts");
+  const root = await mkdtemp(join(tmpdir(), "remember-integrity-test-"));
+  try {
+    const runtime = join(root, "mint-runtime");
+    await mkdir(runtime, { recursive: true });
+    const manifest = join(root, "runtime-manifest.json");
+    await writeFile(manifest, JSON.stringify({ schemaVersion: 1, files: Array(100_001).fill(null) }));
+    const result = await RuntimeIntegrityManager.verify(runtime, manifest);
+    assert.equal(result.status, "invalid");
+    assert.equal(result.checkedFiles, 0);
+    assert.ok(result.errors.includes("Runtime manifest schema is invalid"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
