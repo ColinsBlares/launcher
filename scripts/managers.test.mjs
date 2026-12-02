@@ -120,3 +120,25 @@ test("runtime integrity rejects symlinked files", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("runtime integrity rejects files not declared in the manifest", async () => {
+  const { RuntimeIntegrityManager } = await importTypeScript("src/main/managers/RuntimeIntegrityManager.ts");
+  const root = await mkdtemp(join(tmpdir(), "remember-integrity-test-"));
+  try {
+    const runtime = join(root, "mint-runtime");
+    await mkdir(join(runtime, "client"), { recursive: true });
+    const bytes = Buffer.from("trusted executable");
+    await writeFile(join(runtime, "client", "Launcher.exe"), bytes);
+    await writeFile(join(runtime, "client", "unexpected.dll"), "unlisted library");
+    const manifest = join(root, "runtime-manifest.json");
+    await writeFile(manifest, JSON.stringify({
+      schemaVersion: 1,
+      files: [{ path: "client/Launcher.exe", size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") }]
+    }));
+    const result = await RuntimeIntegrityManager.verify(runtime, manifest);
+    assert.equal(result.status, "invalid");
+    assert.ok(result.errors.some(error => error.includes("unlisted file: client/unexpected.dll")));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
