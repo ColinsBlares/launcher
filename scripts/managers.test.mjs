@@ -87,7 +87,9 @@ test("runtime integrity rejects tampered files and traversal paths", async () =>
       schemaVersion: 1,
       files: [
         { path: "client/Launcher.exe", size: bytes.length, sha256: "0".repeat(64) },
-        { path: "../outside.txt", size: 0, sha256: "0".repeat(64) }
+        { path: "../outside.txt", size: 0, sha256: "0".repeat(64) },
+        { path: "client//Launcher.exe", size: bytes.length, sha256: "0".repeat(64) },
+        { path: "CLIENT/launcher.exe", size: bytes.length, sha256: "0".repeat(64) }
       ]
     }));
     const result = await RuntimeIntegrityManager.verify(runtime, manifest);
