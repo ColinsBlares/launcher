@@ -161,3 +161,19 @@ test("runtime integrity rejects manifests with excessive file entries", async ()
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("runtime integrity rejects non-object manifest roots", async () => {
+  const { RuntimeIntegrityManager } = await importTypeScript("src/main/managers/RuntimeIntegrityManager.ts");
+  const root = await mkdtemp(join(tmpdir(), "remember-integrity-test-"));
+  try {
+    const runtime = join(root, "mint-runtime");
+    await mkdir(runtime, { recursive: true });
+    const manifest = join(root, "runtime-manifest.json");
+    await writeFile(manifest, "null");
+    const result = await RuntimeIntegrityManager.verify(runtime, manifest);
+    assert.equal(result.status, "invalid");
+    assert.ok(result.errors.includes("Runtime manifest must be a JSON object"));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
