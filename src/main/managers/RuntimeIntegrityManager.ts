@@ -3,6 +3,10 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
+const MAX_MANIFEST_BYTES = 16 * 1024 * 1024;
+const MAX_RUNTIME_FILES = 100_000;
+const MAX_RUNTIME_PATH_LENGTH = 512;
+
 type RuntimeManifest = {
   schemaVersion: number;
   files: Array<{ path: string; size: number; sha256: string }>;
@@ -28,6 +32,10 @@ export class RuntimeIntegrityManager {
   static async verify(runtimeRoot: string, manifestPath: string): Promise<RuntimeIntegrityResult> {
     let manifest: RuntimeManifest;
     try {
+      const manifestStat = await lstat(manifestPath);
+      if (manifestStat.isSymbolicLink() || !manifestStat.isFile() || manifestStat.size > MAX_MANIFEST_BYTES) {
+        return { status: "invalid", checkedFiles: 0, errors: ["Runtime manifest is unsafe or exceeds the size limit"] };
+      }
       manifest = JSON.parse(await readFile(manifestPath, "utf8")) as RuntimeManifest;
     } catch {
       return {
@@ -37,7 +45,8 @@ export class RuntimeIntegrityManager {
       };
     }
 
-    if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.files) || manifest.files.length === 0) {
+    if (manifest.schemaVersion !== 1 || !Array.isArray(manifest.files) ||
+        manifest.files.length === 0 || manifest.files.length > MAX_RUNTIME_FILES) {
       return { status: "invalid", checkedFiles: 0, errors: ["Runtime manifest schema is invalid"] };
     }
 
@@ -57,7 +66,7 @@ export class RuntimeIntegrityManager {
     }
 
     for (const entry of manifest.files) {
-      if (!entry || typeof entry.path !== "string" ||
+      if (!entry || typeof entry.path !== "string" || entry.path.length > MAX_RUNTIME_PATH_LENGTH ||
           !Number.isSafeInteger(entry.size) || entry.size < 0 ||
           typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/i.test(entry.sha256)) {
         errors.push("Runtime manifest contains an invalid file entry");
