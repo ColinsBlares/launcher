@@ -65,16 +65,18 @@ export class RuntimeIntegrityManager {
       }
 
       const normalized = entry.path.replace(/\\/g, "/");
+      const segments = normalized.split("/");
       const target = resolve(root, normalized);
       const relativePath = relative(root, target);
+      const pathKey = normalized.toLocaleLowerCase("en-US");
       if (!normalized || normalized.startsWith("/") || isAbsolute(normalized) ||
+          segments.some(segment => !segment || segment === "." || segment === ".." || segment.includes(":")) ||
           relativePath === ".." || relativePath.startsWith(`..${sep}`) ||
-          target === root || seen.has(normalized)) {
+          target === root || seen.has(pathKey)) {
         errors.push(`Unsafe or duplicate runtime path: ${entry.path}`);
         continue;
       }
-      seen.add(normalized);
-
+      seen.add(pathKey);
       try {
         const segments = normalized.split("/");
         let current = root;
