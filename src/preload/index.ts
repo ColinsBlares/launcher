@@ -1,6 +1,18 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { LauncherApi, LauncherEventMap } from "../shared/ipc";
 
-const api = {
+const allowedEvents: Array<keyof LauncherEventMap> = [
+  "mint:state",
+  "mint:event",
+  "mint:trust-required",
+  "mint:log",
+  "mint:operation-state",
+  "app:close-requested",
+  "updater:status",
+  "discord:status"
+];
+
+const api: LauncherApi = {
   getUpdateStatus: () => ipcRenderer.invoke("updater:get-status"),
   checkForUpdates: () => ipcRenderer.invoke("updater:check"),
   openUpdateRelease: (url?: string) => ipcRenderer.invoke("updater:open-release", url),
@@ -15,7 +27,7 @@ const api = {
   minimizeWindow: () => ipcRenderer.invoke("window:minimize"),
   closeWindow: () => ipcRenderer.invoke("window:close"),
   confirmCloseWindow: () => ipcRenderer.invoke("window:confirm-close"),
-  setSettings: (patch: Record<string, unknown>) => ipcRenderer.invoke("app:set-settings", patch),
+  setSettings: (patch) => ipcRenderer.invoke("app:set-settings", patch),
   getMintStatus: () => ipcRenderer.invoke("mint:status"),
   startMint: () => ipcRenderer.invoke("mint:start"),
   listServers: () => ipcRenderer.invoke("mint:servers"),
@@ -24,12 +36,12 @@ const api = {
   cancel: (targetId: number) => ipcRenderer.invoke("mint:cancel", targetId),
   confirmTrust: (data: Record<string, unknown>) => ipcRenderer.invoke("mint:trust-confirm", data),
   shutdownMint: () => ipcRenderer.invoke("mint:shutdown"),
-  on: (channel: string, callback: (data: any) => void) => {
-    const allowed = ["mint:state", "mint:event", "mint:trust-required", "mint:log", "app:close-requested", "updater:status", "discord:status"];
-    if (!allowed.includes(channel)) return () => undefined;
-    const listener = (_event: Electron.IpcRendererEvent, data: any) => callback(data);
+  on: <K extends keyof LauncherEventMap>(channel: K, callback: (data: LauncherEventMap[K]) => void) => {
+    if (!allowedEvents.includes(channel)) return () => undefined;
+    const listener = (_event: Electron.IpcRendererEvent, data: LauncherEventMap[K]) => callback(data);
     ipcRenderer.on(channel, listener);
     return () => ipcRenderer.removeListener(channel, listener);
   }
 };
+
 contextBridge.exposeInMainWorld("launcher", api);

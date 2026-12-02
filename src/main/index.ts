@@ -2,7 +2,11 @@ import { app, BrowserWindow, ipcMain, shell } from "electron";
 import { createConnection, type Socket } from "node:net";
 import { randomUUID } from "node:crypto";
 import { join, dirname } from "node:path";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { LogManager } from "./managers/LogManager";
+import { SettingsManager } from "./managers/SettingsManager";
+import { MintOperationQueue } from "./managers/MintOperationQueue";
+import { RuntimeIntegrityManager } from "./managers/RuntimeIntegrityManager";
 import { execFile, execFileSync } from "node:child_process";
 import { MintBridge } from "./mint-bridge";
 import { autoUpdater } from "electron-updater";
@@ -32,6 +36,7 @@ const defaults: Settings = {
 
 let mainWindow: BrowserWindow | null = null;
 let bridge: MintBridge | null = null;
+const mintOperationQueue = new MintOperationQueue((state) => emit("mint:operation-state", state));
 let allowWindowClose = false;
 let launchInProgress = false;
 let launchPendingUntil = 0;
@@ -39,6 +44,8 @@ let mintRuntimeError: string | null = null;
 let mintWorkingDirectory = "";
 let mintRuntimeSource = "unknown";
 let settings: Settings = { ...defaults };
+let settingsManager: SettingsManager<Settings> | null = null;
+let logManager: LogManager | null = null;
 
 // GitHub Releases used by electron-updater. The repository must publish installer assets and latest.yml.
 const UPDATE_SOURCE = {
@@ -111,28 +118,47 @@ function findBundledMintRuntime(): { executablePath: string; workingDirectory: s
   return null;
 }
 
-function settingsFile() {
-  return join(app.getPath("userData"), "settings.json");
+function getSettingsManager() {
+  if (!settingsManager) {
+    settingsManager = new SettingsManager<Settings>(
+      join(app.getPath("userData"), "settings.json"),
+      defaults,
+      (value) => {
+        const normalized = { ...defaults, ...value } as Settings;
+        // Migrate installations created before Discord was configured.
+        if (!String(normalized.discordClientId || "").trim()) {
+          normalized.discordClientId = defaults.discordClientId;
+          normalized.discordPresenceEnabled = defaults.discordPresenceEnabled;
+        }
+        if (!normalizeDiscordUrl(normalized.discordInviteUrl)) normalized.discordInviteUrl = defaults.discordInviteUrl;
+        if (!normalizeDiscordUrl(normalized.discordSupportUrl)) normalized.discordSupportUrl = defaults.discordSupportUrl;
+        normalized.mintPath = typeof normalized.mintPath === "string" ? normalized.mintPath : "";
+        normalized.gameDirectory = typeof normalized.gameDirectory === "string" ? normalized.gameDirectory : "";
+        normalized.serverAddress = typeof normalized.serverAddress === "string" ? normalized.serverAddress : defaults.serverAddress;
+        normalized.playerName = typeof normalized.playerName === "string" ? normalized.playerName : defaults.playerName;
+        normalized.discordClientId = String(normalized.discordClientId || "").trim();
+        normalized.discordPresenceEnabled = Boolean(normalized.discordPresenceEnabled);
+        return normalized;
+      }
+    );
+  }
+  return settingsManager;
 }
+
 function persistSettingsFile() {
-  mkdirSync(app.getPath("userData"), { recursive: true });
-  writeFileSync(settingsFile(), JSON.stringify(settings, null, 2), "utf8");
+  settings = getSettingsManager().save(settings);
 }
 
 function loadSettings() {
   try {
-    const p = settingsFile();
-    if (existsSync(p)) settings = { ...defaults, ...JSON.parse(readFileSync(p, "utf8")) };
-  } catch (e) { console.error("Cannot read settings:", e); }
-
-  // Migrate installations created before Discord was configured. Once an
-  // Application ID is saved, keep the user's explicit Rich Presence toggle.
-  if (!String(settings.discordClientId || "").trim()) {
-    settings.discordClientId = defaults.discordClientId;
-    settings.discordPresenceEnabled = defaults.discordPresenceEnabled;
+    settings = getSettingsManager().load();
+  } catch (error) {
+    logManager?.error("settings", "Не удалось прочитать settings.json; используются значения по умолчанию", {
+      error: error instanceof Error ? error.message : String(error)
+    });
+    console.error("Cannot read settings:", error);
+    settings = { ...defaults };
   }
-  if (!normalizeDiscordUrl(settings.discordInviteUrl)) settings.discordInviteUrl = defaults.discordInviteUrl;
-  if (!normalizeDiscordUrl(settings.discordSupportUrl)) settings.discordSupportUrl = defaults.discordSupportUrl;
 }
 
 // Run this from the mint:status IPC request, after the splash screen is visible.
@@ -158,7 +184,7 @@ function ensureWritableMintRuntime() {
   if (settings.mintPath !== previousMintPath ||
       mintWorkingDirectory !== previousWorkingDirectory ||
       mintRuntimeSource !== previousRuntimeSource ||
-      !existsSync(settingsFile())) {
+      !getSettingsManager().exists()) {
     try { persistSettingsFile(); }
     catch (error) { console.error("Cannot save bundled MiNT path:", error); }
   }
@@ -185,8 +211,8 @@ function saveSettings(next: Partial<Settings>) {
     discordClientId: String(next.discordClientId ?? settings.discordClientId ?? "").trim(),
     discordPresenceEnabled: Boolean(next.discordPresenceEnabled ?? settings.discordPresenceEnabled)
   };
-  mkdirSync(app.getPath("userData"), { recursive: true });
-  writeFileSync(settingsFile(), JSON.stringify(settings, null, 2), "utf8");
+  persistSettingsFile();
+  logManager?.info("settings", "Настройки сохранены");
   configureDiscordPresence();
   return settings;
 }
@@ -528,7 +554,11 @@ function createWindow() {
 
 function getBridge() {
   if (!bridge) {
-    bridge = new MintBridge((channel, data) => emit(channel, data));
+    bridge = new MintBridge((channel, data) => {
+      if (channel === "mint:log") logManager?.debug("mint", String(data));
+      else logManager?.info("mint", channel, data);
+      emit(channel, data);
+    });
   }
   return bridge;
 }
@@ -548,6 +578,8 @@ if (!hasSingleInstanceLock) {
 
 app.whenReady().then(() => {
   if (!hasSingleInstanceLock) return;
+  logManager = new LogManager(app.getPath("userData"));
+  logManager.info("app", "Remember RP Launcher запущен", { version: app.getVersion(), packaged: app.isPackaged });
   loadSettings();
   createWindow();
   configureAutoUpdater();
@@ -665,14 +697,32 @@ app.whenReady().then(() => {
     if (!settings.mintPath || !existsSync(settings.mintPath)) {
       throw new Error("Встроенный MiNT Launcher.exe не найден в resources\\mint-runtime\\client.");
     }
+    const runtimeRoot = join(mintWorkingDirectory, "..");
+    const manifestPath = app.isPackaged
+      ? join(process.resourcesPath, "runtime-manifest.json")
+      : join(app.getAppPath(), "runtime-manifest.json");
+    const integrity = await RuntimeIntegrityManager.verify(runtimeRoot, manifestPath);
+    if (integrity.status === "invalid") {
+      const message = `Проверка целостности MiNT не пройдена: ${integrity.errors.slice(0, 3).join("; ")}`;
+      console.error(message);
+      emit("mint:log", message);
+      throw new Error(message);
+    }
+    if (integrity.status === "unavailable") {
+      console.warn("MiNT runtime manifest is unavailable; integrity verification was skipped.");
+    } else {
+      const message = `MiNT runtime integrity verified: ${integrity.checkedFiles} files`;
+      console.info(message);
+      emit("mint:log", message);
+    }
     const workingDirectory = mintWorkingDirectory;
     const diagnostic = `[MiNT launch] source=bundled; executable=${settings.mintPath}; cwd=${workingDirectory}; packaged=${app.isPackaged}; appPath=${app.getAppPath()}; resourcesPath=${process.resourcesPath}`;
     console.info(diagnostic);
     emit("mint:log", diagnostic);
     return getBridge().start(settings.mintPath, workingDirectory);
   });
-  ipcMain.handle("mint:servers", async () => getBridge().request("servers.list"));
-  ipcMain.handle("mint:prepare", async (_e, server: string) => getBridge().request("prepare", { server }));
+  ipcMain.handle("mint:servers", async () => mintOperationQueue.run("servers.list", () => getBridge().request("servers.list")));
+  ipcMain.handle("mint:prepare", async (_e, server: string) => mintOperationQueue.run("prepare", () => getBridge().request("prepare", { server })));
   ipcMain.handle("mint:launch", async (_e, server: string) => {
     // Main-process mutex prevents rapid repeated clicks or forged IPC calls.
     if (launchInProgress) throw new Error("Запуск уже выполняется. Дождись завершения текущей операции.");
@@ -680,15 +730,17 @@ app.whenReady().then(() => {
     if (Date.now() < launchPendingUntil) throw new Error("Команда запуска уже отправлена. Подожди, пока GTA V откроется.");
     launchInProgress = true;
     try {
-      const args: Record<string, unknown> = { server };
-      if (settings.gameDirectory) args.gameDirectory = settings.gameDirectory;
-      const result = await getBridge().request("launch", args);
-      // Rich Presence is shown only for a game launch initiated from this launcher.
-      rememberRpLaunchActive = true;
-      rememberRpLaunchRequestedAt = Date.now();
-      // Keep a short guard after MiNT accepts the command while GTA is starting up.
-      launchPendingUntil = Date.now() + 45_000;
-      return result;
+      return await mintOperationQueue.run("launch", async () => {
+        const args: Record<string, unknown> = { server };
+        if (settings.gameDirectory) args.gameDirectory = settings.gameDirectory;
+        const result = await getBridge().request("launch", args);
+        // Rich Presence is shown only for a game launch initiated from this launcher.
+        rememberRpLaunchActive = true;
+        rememberRpLaunchRequestedAt = Date.now();
+        // Keep a short guard after MiNT accepts the command while GTA is starting up.
+        launchPendingUntil = Date.now() + 45_000;
+        return result;
+      });
     } catch (error) {
       launchPendingUntil = 0;
       throw error;

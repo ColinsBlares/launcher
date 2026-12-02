@@ -47,10 +47,19 @@ jobs:
           $stagingDirectory = Get-ChildItem "mint-runtime/client/client-resource-cache" -Directory -Recurse | Where-Object { $_.Name -eq "staging" } | Select-Object -First 1
           if (!$stagingDirectory) { throw "MiNT runtime archive must include a resource staging directory" }
 
+      - name: Generate MiNT runtime integrity manifest
+        run: node scripts/generate-runtime-manifest.mjs mint-runtime runtime-manifest.json
+
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
 
       - name: Build and publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run release
+
+      - name: Attach MiNT runtime manifest to release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: gh release upload "${{ github.ref_name }}" runtime-manifest.json --repo ColinsBlares/launcher --clobber

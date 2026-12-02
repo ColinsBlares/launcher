@@ -1,23 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, ChevronRight, ChevronDown,
+  AlertTriangle, ChevronRight,
   CircleHelp, Gauge, Headphones, Monitor, Newspaper, Play, Users, UsersRound, Store, MessageSquare,
   Settings, X, Zap, Minus, MessageCircle, BookOpen, Wrench, ShieldCheck, LifeBuoy, Download, RefreshCw, CheckCircle2, Lightbulb
 } from "lucide-react";
 
-type LogItem = { title: string; detail: string; time: string };
-const formatBytes = (n?: number) => n == null ? "" : `${(n / 1024 / 1024).toFixed(1)} MB`;
-const timeNow = () => new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-const formatSpeed = (n?: number) => {
-  if (n == null || !Number.isFinite(n) || n <= 0) return "—";
-  if (n < 1024) return `${Math.round(n)} Б/с`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} КБ/с`;
-  return `${(n / 1024 / 1024).toFixed(2)} МБ/с`;
-};
+import { formatBytes, formatSpeed, timeNow, type LogItem } from "./utils/format";
+import { navigationItems } from "./data/navigation";
+import { supportFaqItems } from "./data/support-faq";
+import type { LauncherSettings, MintStatus, MintTrustEvent, UpdateState } from "../shared/ipc";
+
+import { DEFAULT_SETTINGS, DEFAULT_UPDATE, errorMessage, isMintTrustEvent, type DiscordStatus } from "./data/app-config";
+import { SupportFaq } from "./components/SupportFaq";
 
 export default function App() {
-  const [settings, setSettings] = useState<any>({ mintPath: "D:\\MiNT\\Launcher.exe", gameDirectory: "", serverAddress: "127.0.0.1:22005", playerName: "Player" });
-  const [mintStatus, setMintStatus] = useState<any>({ installed: false, running: false });
+  const [settings, setSettings] = useState<LauncherSettings>(DEFAULT_SETTINGS);
+  const [mintStatus, setMintStatus] = useState<MintStatus>({ installed: false, mintPath: "", running: false });
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const launchLock = useRef(false);
@@ -28,7 +26,7 @@ export default function App() {
   const [serverAddress, setServerAddress] = useState("");
   const [serverStats, setServerStats] = useState<{ players: number | null; slots: number | null }>({ players: null, slots: null });
   const [error, setError] = useState("");
-  const [trust, setTrust] = useState<any>(null);
+  const [trust, setTrust] = useState<MintTrustEvent | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [isBooting, setIsBooting] = useState(true);
@@ -39,9 +37,9 @@ export default function App() {
   const [gameDetectMessage, setGameDetectMessage] = useState("");
   const [activeTab, setActiveTab] = useState("Главная");
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [updateInfo, setUpdateInfo] = useState<any>({ status: "loading", message: "Загружаем состояние обновлений...", currentVersion: "0.1.7" });
+  const [updateInfo, setUpdateInfo] = useState<UpdateState>(DEFAULT_UPDATE);
   const [updateBusy, setUpdateBusy] = useState(false);
-  const [discordInfo, setDiscordInfo] = useState<any>({ connected: false, message: "Проверяем Discord..." });
+  const [discordInfo, setDiscordInfo] = useState<DiscordStatus>({ connected: false, message: "Проверяем Discord..." });
 
   const addLog = (title: string, detail: string) => setLogs(old => [{ title, detail, time: timeNow() }, ...old].slice(0, 8));
   const currentServer = serverAddress || settings.serverAddress || "";
@@ -135,17 +133,18 @@ export default function App() {
     });
     const offState = window.launcher.on("mint:state", (data) => {
       setConnected(data.state === "ready");
-      setMintStatus((old: any) => ({ ...old, running: data.state === "ready" }));
+      setMintStatus((old) => ({ ...old, running: data.state === "ready" }));
       addLog(data.state === "ready" ? "Игровой клиент готов" : "Состояние клиента", data.state);
     });
     const offEvent = window.launcher.on("mint:event", (data) => {
       if (data.event === "progress") {
         const pct = data.totalBytes > 0 ? Math.round(data.completedBytes / data.totalBytes * 100) : null;
         setProgress(pct);
-        const labels: any = { update: "Обновление клиента", prepare: "Подготовка ресурсов", launch: "Запуск игры" };
-        setStage(`${labels[data.stage] || data.stage}: ${data.phase || data.message || "выполняется"}`);
+        const labels: Record<string, string> = { update: "Обновление клиента", prepare: "Подготовка ресурсов", launch: "Запуск игры" };
+        const stage = data.stage || "operation";
+        setStage(`${labels[stage] || stage}: ${data.phase || data.message || "выполняется"}`);
       }
-      if (data.event === "trust.required") setTrust(data);
+      if (data.event === "trust.required" && isMintTrustEvent(data)) setTrust(data);
     });
     const offTrust = window.launcher.on("mint:trust-required", setTrust);
     const offLog = window.launcher.on("mint:log", (line) => addLog("Журнал клиента", String(line)));
@@ -157,8 +156,8 @@ export default function App() {
     };
   }, []);
 
-  const pushError = (e: any) => {
-    const message = e?.message || String(e);
+  const pushError = (e: unknown) => {
+    const message = errorMessage(e, "Неизвестная ошибка.");
     setError(message); addLog("Ошибка", message); setBusy(false);
   };
 
@@ -166,7 +165,7 @@ export default function App() {
     setError("");
     try {
       await window.launcher.startMint();
-      setConnected(true); setMintStatus((s: any) => ({ ...s, installed: true, running: true }));
+      setConnected(true); setMintStatus((s) => ({ ...s, installed: true, running: true }));
       addLog("Соединение установлено", "Игровой клиент API");
       // MiNT allows only one long-running operation at a time. Do not call
       // servers.list during startup: update/prepare may already be in progress.
@@ -200,13 +199,13 @@ export default function App() {
     try {
       const detected = await window.launcher.detectGameDirectory();
       if (detected) {
-        setSettings((old: any) => ({ ...old, gameDirectory: detected }));
+        setSettings((old) => ({ ...old, gameDirectory: detected }));
         setGameDetectMessage("GTA V найдена. Путь подставлен автоматически.");
       } else {
         setGameDetectMessage("Не удалось найти GTA V автоматически. Укажи путь вручную.");
       }
-    } catch (e: any) {
-      setGameDetectMessage(e?.message || "Ошибка автоматического поиска GTA V.");
+    } catch (e: unknown) {
+      setGameDetectMessage(errorMessage(e, "Ошибка автоматического поиска GTA V."));
     } finally {
       setDetectingGame(false);
     }
@@ -215,7 +214,7 @@ export default function App() {
   async function checkUpdates() {
     setUpdateBusy(true);
     try { setUpdateInfo(await window.launcher.checkForUpdates()); }
-    catch (e: any) { setUpdateInfo({ status: "error", message: e?.message || "Ошибка проверки обновлений." }); }
+    catch (e: unknown) { setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Ошибка проверки обновлений.") })); }
     finally { setUpdateBusy(false); }
   }
   async function retryUpdateDownload() {
@@ -226,8 +225,8 @@ export default function App() {
       if (checked?.status === "available") {
         await window.launcher.downloadUpdate();
       }
-    } catch (e: any) {
-      setUpdateInfo({ status: "error", message: e?.message || "Не удалось повторно загрузить обновление." });
+    } catch (e: unknown) {
+      setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось повторно загрузить обновление.") }));
     } finally {
       setUpdateBusy(false);
     }
@@ -236,8 +235,8 @@ export default function App() {
   async function stopUpdateDownload() {
     try {
       setUpdateInfo(await window.launcher.cancelUpdateDownload());
-    } catch (e: any) {
-      setUpdateInfo({ status: "error", message: e?.message || "Не удалось остановить загрузку." });
+    } catch (e: unknown) {
+      setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось остановить загрузку.") }));
     }
   }
 
@@ -245,14 +244,14 @@ export default function App() {
     try {
       const opened = await window.launcher.openDiscordLink(kind);
       if (!opened) setError(kind === "community" ? "Ссылка на Discord-сообщество ещё не настроена." : "Ссылка на Discord-поддержку ещё не настроена.");
-    } catch (e: any) {
-      setError(e?.message || "Не удалось открыть Discord.");
+    } catch (e: unknown) {
+      setError(errorMessage(e, "Не удалось открыть Discord."));
     }
   }
 
   async function openUpdateRelease() {
     try { await window.launcher.openUpdateRelease(updateInfo.releaseUrl); }
-    catch (e: any) { setUpdateInfo({ status: "error", message: e?.message || "Не удалось открыть страницу релиза." }); }
+    catch (e: unknown) { setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось открыть страницу релиза.") })); }
   }
 
   async function saveSettings() {
@@ -261,19 +260,11 @@ export default function App() {
     const status = await window.launcher.getMintStatus(); setMintStatus(status);
   }
 
-  const nav = [
-    { label: "Главная", title: "Играть", icon: Play },
-    { label: "Магазин", title: "Магазин", icon: Store },
-    { label: "Новости", title: "Новости", icon: Newspaper },
-    { label: "Форум", title: "Форум", icon: MessageSquare },
-    { label: "Wiki", title: "Wiki", icon: BookOpen },
-    { label: "Поддержка", title: "Поддержка", icon: LifeBuoy }
-  ];
   return <div className="app-shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-mark">R</div><div><b>REMEMBER<span> RP</span></b></div></div>
       <div className="nav-caption">НАВИГАЦИЯ</div>
-      {nav.map(({ label, title, icon: Icon }) => <button key={label} className={`nav-item ${activeTab === label ? "active" : ""}`} onClick={() => setActiveTab(label)}><Icon size={19}/>{title}{label === "Главная" && <i/>}</button>)}
+      {navigationItems.map(({ label, title, icon: Icon }) => <button key={label} className={`nav-item ${activeTab === label ? "active" : ""}`} onClick={() => setActiveTab(label)}><Icon size={19}/>{title}{label === "Главная" && <i/>}</button>)}
       <button className="nav-item" onClick={() => openDiscordLink("community")}><MessageCircle size={19}/>Дискорд</button>
       <div className="sidebar-bottom">
         <button className="nav-item" onClick={() => setShowSettings(true)}><Settings size={19}/>Настройки</button>
@@ -366,15 +357,7 @@ export default function App() {
         <div className="support-lower-grid">
           <section className="panel support-faq-panel">
             <div className="panel-title"><div><span className="section-kicker">FAQ</span><h2>Частые вопросы</h2></div><CircleHelp size={19} className="muted-icon"/></div>
-            {[
-              {q:"Что делать, если GTA V не найдена?",a:"Открой настройки лаунчера и нажми «Найти GTA V». Если автоматический поиск не помог, укажи папку игры вручную — в ней должен находиться файл GTA5.exe."},
-              {q:"Почему кнопка «Играть» недоступна?",a:"Проверь, не запущена ли уже GTA V. Лаунчер блокирует повторный запуск, пока игровой процесс активен. Если игра закрыта, подожди пару секунд — статус обновится автоматически."},
-              {q:"Игровой клиент не запускается или показывает ошибку",a:"Убедись, что игровые компоненты установлены вместе с лаунчером и содержат Launcher.exe и сопутствующие файлы. Не удаляй DLL и папки ресурсов клиента."},
-              {q:"Загрузка долго стоит на одном месте",a:"Подготовка ресурсов может занимать время в зависимости от объёма обновления и скорости соединения. Не закрывай лаунчер во время активной операции."}
-            ].map((item, index) => <div className={`support-faq-item ${openFaq === index ? "expanded" : ""}`} key={item.q}>
-              <button className="support-faq-question" onClick={() => setOpenFaq(openFaq === index ? null : index)} aria-expanded={openFaq === index}><span>{item.q}</span><ChevronDown size={17}/></button>
-              {openFaq === index && <p className="support-faq-answer">{item.a}</p>}
-            </div>)}
+            <SupportFaq items={supportFaqItems} openIndex={openFaq} setOpenIndex={setOpenFaq} />
           </section>
           <aside className="support-contact-card">
             <div className="support-contact-icon"><MessageCircle size={22}/></div>
@@ -439,7 +422,7 @@ export default function App() {
           <div className="updater-download-meta"><span>{updateInfo.percent || 0}%</span><span>{formatBytes(updateInfo.transferred)} / {formatBytes(updateInfo.total)}</span><b>{formatSpeed(updateInfo.bytesPerSecond)}</b></div>
         </>}
         <div className="updater-actions">
-          {updateInfo.status === "available" ? <button className="primary-small" onClick={async () => { setUpdateBusy(true); try { await window.launcher.downloadUpdate(); } catch (e: any) { setUpdateInfo({ status: "error", message: e?.message || "Не удалось загрузить обновление." }); } finally { setUpdateBusy(false); } }} disabled={updateBusy}><Download size={13}/> Скачать {updateInfo.version}</button> : null}
+          {updateInfo.status === "available" ? <button className="primary-small" onClick={async () => { setUpdateBusy(true); try { await window.launcher.downloadUpdate(); } catch (e: unknown) { setUpdateInfo(current => ({ ...current, status: "error", message: errorMessage(e, "Не удалось загрузить обновление.") })); } finally { setUpdateBusy(false); } }} disabled={updateBusy}><Download size={13}/> Скачать {updateInfo.version}</button> : null}
           {updateInfo.status === "downloading" ? <button className="secondary-small" onClick={stopUpdateDownload}><X size={13}/> Остановить загрузку</button> : null}
           {(updateInfo.status === "cancelled" || updateInfo.status === "error") ? <button className="primary-small" onClick={retryUpdateDownload} disabled={updateBusy}><RefreshCw size={13}/> Повторить загрузку</button> : null}
           {updateInfo.status === "downloaded" ? <button className="primary-small" onClick={() => window.launcher.installUpdate()}><CheckCircle2 size={13}/> Перезапустить и установить</button> : null}
