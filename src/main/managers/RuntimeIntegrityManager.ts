@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readFile } from "node:fs/promises";
+import { lstat, readdir, readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 
 type RuntimeManifest = {
@@ -45,6 +45,16 @@ export class RuntimeIntegrityManager {
     const seen = new Set<string>();
     const errors: string[] = [];
     let checkedFiles = 0;
+
+    // Reject a redirected runtime root before trusting any paths below it.
+    try {
+      const rootStat = await lstat(root);
+      if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
+        return { status: "invalid", checkedFiles: 0, errors: ["Runtime root is not a real directory"] };
+      }
+    } catch {
+      return { status: "invalid", checkedFiles: 0, errors: ["Runtime root is missing or unreadable"] };
+    }
 
     for (const entry of manifest.files) {
       if (!entry || typeof entry.path !== "string" ||
@@ -95,6 +105,35 @@ export class RuntimeIntegrityManager {
         errors.push(`Runtime file is missing, unsafe, or unreadable: ${normalized}`);
       }
     }
+
+    // An unlisted file can still be loaded by a native executable (for example,
+    // a DLL side-load), so require the on-disk file set to match the manifest.
+    const expectedPaths = new Set([...seen].map(path => path.toLocaleLowerCase("en-US")));
+    const visit = async (directory: string, prefix = ""): Promise<void> => {
+      let items;
+      try {
+        items = await readdir(directory, { withFileTypes: true });
+      } catch {
+        errors.push(`Runtime directory is unreadable: ${prefix || "."}`);
+        return;
+      }
+      for (const item of items) {
+        const relativePath = prefix ? `${prefix}/${item.name}` : item.name;
+        const absolutePath = resolve(directory, item.name);
+        if (item.isSymbolicLink()) {
+          errors.push(`Runtime contains an unexpected symbolic link: ${relativePath}`);
+        } else if (item.isDirectory()) {
+          await visit(absolutePath, relativePath);
+        } else if (item.isFile()) {
+          if (!expectedPaths.has(relativePath.toLocaleLowerCase("en-US"))) {
+            errors.push(`Runtime contains an unlisted file: ${relativePath}`);
+          }
+        } else {
+          errors.push(`Runtime contains an unsupported filesystem entry: ${relativePath}`);
+        }
+      }
+    };
+    await visit(root);
 
     return {
       status: errors.length ? "invalid" : "verified",
