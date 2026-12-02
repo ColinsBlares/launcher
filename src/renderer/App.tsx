@@ -11,6 +11,7 @@ import { supportFaqItems } from "./data/support-faq";
 import type { LauncherSettings, MintStatus, MintTrustEvent, UpdateState } from "../shared/ipc";
 
 import { DEFAULT_SETTINGS, DEFAULT_UPDATE, errorMessage, isMintTrustEvent, type DiscordStatus } from "./data/app-config";
+import { SupportFaq } from "./components/SupportFaq";
 
 export default function App() {
   const [settings, setSettings] = useState<LauncherSettings>(DEFAULT_SETTINGS);
@@ -356,10 +357,7 @@ export default function App() {
         <div className="support-lower-grid">
           <section className="panel support-faq-panel">
             <div className="panel-title"><div><span className="section-kicker">FAQ</span><h2>Частые вопросы</h2></div><CircleHelp size={19} className="muted-icon"/></div>
-            {supportFaqItems.map((item, index) => <div className={`support-faq-item ${openFaq === index ? "expanded" : ""}`} key={item.q}>
-              <button className="support-faq-question" onClick={() => setOpenFaq(openFaq === index ? null : index)} aria-expanded={openFaq === index}><span>{item.q}</span><ChevronDown size={17}/></button>
-              {openFaq === index && <p className="support-faq-answer">{item.a}</p>}
-            </div>)}
+            <SupportFaq items={supportFaqItems} openIndex={openFaq} setOpenIndex={setOpenFaq} />
           </section>
           <aside className="support-contact-card">
             <div className="support-contact-icon"><MessageCircle size={22}/></div>
