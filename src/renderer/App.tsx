@@ -7,6 +7,7 @@ import {
 
 import { formatBytes, formatSpeed, timeNow, type LogItem } from "./utils/format";
 import { navigationItems } from "./data/navigation";
+import { supportFaqItems } from "./data/support-faq";
 import type { LauncherSettings, MintStatus, MintTrustEvent, UpdateState } from "../shared/ipc";
 
 type DiscordStatus = { connected: boolean; message: string };
@@ -382,12 +383,7 @@ export default function App() {
         <div className="support-lower-grid">
           <section className="panel support-faq-panel">
             <div className="panel-title"><div><span className="section-kicker">FAQ</span><h2>Частые вопросы</h2></div><CircleHelp size={19} className="muted-icon"/></div>
-            {[
-              {q:"Что делать, если GTA V не найдена?",a:"Открой настройки лаунчера и нажми «Найти GTA V». Если автоматический поиск не помог, укажи папку игры вручную — в ней должен находиться файл GTA5.exe."},
-              {q:"Почему кнопка «Играть» недоступна?",a:"Проверь, не запущена ли уже GTA V. Лаунчер блокирует повторный запуск, пока игровой процесс активен. Если игра закрыта, подожди пару секунд — статус обновится автоматически."},
-              {q:"Игровой клиент не запускается или показывает ошибку",a:"Убедись, что игровые компоненты установлены вместе с лаунчером и содержат Launcher.exe и сопутствующие файлы. Не удаляй DLL и папки ресурсов клиента."},
-              {q:"Загрузка долго стоит на одном месте",a:"Подготовка ресурсов может занимать время в зависимости от объёма обновления и скорости соединения. Не закрывай лаунчер во время активной операции."}
-            ].map((item, index) => <div className={`support-faq-item ${openFaq === index ? "expanded" : ""}`} key={item.q}>
+            {supportFaqItems.map((item, index) => <div className={`support-faq-item ${openFaq === index ? "expanded" : ""}`} key={item.q}>
               <button className="support-faq-question" onClick={() => setOpenFaq(openFaq === index ? null : index)} aria-expanded={openFaq === index}><span>{item.q}</span><ChevronDown size={17}/></button>
               {openFaq === index && <p className="support-faq-answer">{item.a}</p>}
             </div>)}
