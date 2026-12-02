@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, ChevronRight, ChevronDown,
+  AlertTriangle, ChevronRight,
   CircleHelp, Gauge, Headphones, Monitor, Newspaper, Play, Users, UsersRound, Store, MessageSquare,
   Settings, X, Zap, Minus, MessageCircle, BookOpen, Wrench, ShieldCheck, LifeBuoy, Download, RefreshCw, CheckCircle2, Lightbulb
 } from "lucide-react";
