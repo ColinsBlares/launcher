@@ -36,7 +36,11 @@ export class RuntimeIntegrityManager {
       if (manifestStat.isSymbolicLink() || !manifestStat.isFile() || manifestStat.size > MAX_MANIFEST_BYTES) {
         return { status: "invalid", checkedFiles: 0, errors: ["Runtime manifest is unsafe or exceeds the size limit"] };
       }
-      manifest = JSON.parse(await readFile(manifestPath, "utf8")) as RuntimeManifest;
+      const parsed: unknown = JSON.parse(await readFile(manifestPath, "utf8"));
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return { status: "invalid", checkedFiles: 0, errors: ["Runtime manifest must be a JSON object"] };
+      }
+      manifest = parsed as RuntimeManifest;
     } catch {
       return {
         status: "unavailable",
